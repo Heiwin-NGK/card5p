@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html>
+	<head>
+		<title>5-Player Card Game</title>
+		<style>
+body {
+font-family:
+	Arial, sans-serif;
+text-align:
+	center;
+background:
+#f2f2f2;
+}
+
+h1 { margin-top: 20px; }
+
+#status, #deckInfo, #messages {
+margin: 10px;
+font-weight:
+bold;
+border: 2px solid silver;
+border-radius: 3px;
+background-color:
+gold;
+padding: 6px;
+display:
+inline-block;
+}
+
+#hand, #pile, #slots {
+margin-top: 20px;
+padding: 10px;
+}
+
+#hand button, #pile button, .slot button {
+margin: 5px;
+padding: 10px 15px;
+font-size: 18px;
+cursor:
+pointer;
+border-radius: 6px;
+border: 1px solid #999;
+background:
+white;
+}
+
+#drawBtn, #playBtn {
+margin: 5px;
+padding: 10px 15px;
+font-size: 18px;
+cursor:
+pointer;
+border-radius: 6px;
+background-color:
+#4CAF50;
+border: 2px solid #4CAF50;
+color:
+#fff;
+}
+
+#drawBtn:disabled, #playBtn:disabled {
+background:
+#730000;
+border: 2px solid #730000;
+cursor:
+not-allowed;
+color:
+#fff;
+}
+
+.slot {
+	border: 2px dashed #4CAF50;
+	border-radius: 8px;
+	min-height: 70px;
+	padding: 10px;
+	margin: 10px;
+text-align:
+	center;
+background:
+#fff;
+display:
+	inline-block;
+	width: 250px;
+vertical-align:
+	top;
+}
+
+.slot h4 { margin: 5px 0 10px 0; }
+
+.selected {
+background:
+#ffd700 !important;
+color:
+#000 !important;
+border-color:
+#000 !important;
+}
+
+#hand h3, #pile h3 {
+margin-bottom: 10px;
+}
+
+#table {
+border:10px solid brown;
+border-radius: 12px;
+background-color:
+#4CAF50;
+display:
+flex;
+justify-content:
+center;
+align-items:
+center;
+padding: 5px;
+margin: 20px auto;
+}
+
+#pileTable {
+border: 5px solid black;
+border-radius: 12px;
+background-color:
+blanchedalmond;
+display:
+flex;
+justify-content:
+center;
+align-items:
+center;
+height: 120px;
+width: 200px;
+margin: 20px auto;
+padding: 5px;
+}
+
+#pile button {
+font-size: 20px;
+padding: 12px 18px;
+}
+
+#pile {
+display:
+flex;
+justify-content:
+center;
+align-items:
+center;
+}
+
+.red-card {
+color:
+#d60000 !important;
+border-color:
+#d60000 !important;
+}
+
+.black-card {
+color:
+#111 !important;
+border-color:
+#111 !important;
+}
+
+.joker-card {
+background-color:
+	purple !important;
+border-color:
+	red !important;
+color:
+	white;
+font-weight:
+	bold;
+}
+
+.valid-slot {
+  border: 3px solid #00c853 !important;
+  background: linear-gradient(135deg, #e8f5e9, #c8e6c9);
+  box-shadow: 0 0 12px rgba(0,200,83,0.5);
+}
+
+.invalid-slot {
+  border: 3px solid #d50000 !important;
+  background: linear-gradient(135deg, #ffebee, #ffcdd2);
+  box-shadow: 0 0 12px rgba(213,0,0,0.4);
+}
+
+.slot {
+  transition: all 0.3s ease;
+}
+
+
+		</style>
+	</head>
+	<body>
+		<h1>Class INDIAN Rummy</h1>
+		<div id="status">Connecting...</div>
+		<div id="deckInfo"></div>
+		<br>
+		<br>
+		<button id="drawBtn">Draw Card</button>
+		<button id="playBtn">Play Selected</button>
+		<div id="playersList"></div>
+		<div id="pileTable">
+			<div id="pile"></div>
+		</div>
+		<br>
+		<br>
+		<div id="table">
+			<div id="hand"></div>
+		</div>
+		<h3>Your Slots (group cards here)</h3>
+		<div id="slots"></div>
+    <button id="declareBtn">Declare</button>
+		<div id="messages"></div>
+		<script src="/socket.io/socket.io.js"></script>
+		<script>
+    const username = prompt("Enter your username:") || "Guest";
+    const socket = io({  auth: { username }});
+
+    const statusDiv = document.getElementById("status");
+    const handDiv = document.getElementById("hand");
+    const pileDiv = document.getElementById("pile");
+    const messagesDiv = document.getElementById("messages");
+    const deckInfoDiv = document.getElementById("deckInfo");
+    const drawBtn = document.getElementById("drawBtn");
+    const playBtn = document.getElementById("playBtn");
+    const slotsDiv = document.getElementById("slots");
+    const playersListDiv = document.getElementById("playersList");
+    const declareBtn = document.getElementById("declareBtn");
+
+    let isYourTurn = false;
+
+    // Local UI state
+    let handCards = [];
+    let slots = [[], [], []]; // 3 slots
+    let selectedCard = null;
+    let selectedFrom = null; // "hand" or { slotIndex }
+
+    socket.on("message", (msg) => {
+      messagesDiv.innerText = msg;
+    });
+
+    socket.on("full", (msg) => {
+      statusDiv.innerText = msg;
+    });
+
+    drawBtn.onclick = () => {
+      if (isYourTurn) socket.emit("drawCard");
+    };
+
+    playBtn.onclick = () => {
+      if (!isYourTurn) return;
+      if (!selectedCard) {
+        messagesDiv.innerText = "Select a card from hand or slot first!";
+        return;
+      }
+
+      socket.emit("playSelected", selectedCard);
+      selectedCard = null;
+      selectedFrom = null;
+      renderHand();
+      renderSlots();
+    };
+
+    declareBtn.onclick = () => {
+  socket.emit("declare");
+};
+
+//check slot entry for styling
+socket.on("slotChecked", (data) => {
+
+  const { slotIndex, isValid, message } = data;
+
+  messagesDiv.innerText = message;
+
+  const slotElements = document.querySelectorAll(".slot");
+  const slotDiv = slotElements[slotIndex];
+  if (!slotDiv) return;
+
+  slotDiv.classList.remove("valid-slot", "invalid-slot");
+
+  if (isValid) {
+    slotDiv.classList.add("valid-slot");
+  } else {
+    slotDiv.classList.add("invalid-slot");
+  }
+});
+
+socket.on("state", (state) => {
+      isYourTurn = state.yourTurn;
+
+      statusDiv.innerText = state.yourTurn
+        ? "Your turn! Draw or play a card."
+        : "Wait for your turn...";
+
+      deckInfoDiv.innerText = "Cards left in deck: " + state.deckCount;
+      drawBtn.disabled = !state.yourTurn;
+      playBtn.disabled = !state.yourTurn;
+      declareBtn.disabled = !state.yourTurn;
+
+      // Update local hand from server
+      handCards = state.yourHand.slice();
+      slots = state.yourSlots.map(arr => arr.slice()); // copy
+
+      renderHand();
+      renderSlots();
+
+      // Show pile
+      pileDiv.innerHTML = "<h3></h3>";
+
+if (state.pile.length > 0) {
+  const topCard = state.pile[state.pile.length - 1];
+
+  const btn = document.createElement("button");
+  btn.innerText = topCard;
+  const suit = topCard.slice(-1);
+
+if (suit === "♥" || suit === "♦") {
+  btn.classList.add("red-card");
+} else {
+  btn.classList.add("black-card");
+}
+  btn.disabled = !state.yourTurn;
+
+  btn.onclick = () => {
+    socket.emit("takeCard");
+  };
+
+  pileDiv.appendChild(btn);
+}
+
+// 🔥 Show all players and highlight current turn
+playersListDiv.innerHTML = "<h3>Players</h3>";
+state.players.forEach((player) => {
+
+  const div = document.createElement("div");
+
+  if (player.isCurrentTurn) {
+
+    if (player.id === socket.id)
+      div.innerText = "🟢 YOU (" + player.name + ")";
+    else
+      div.innerText = "🟢 " + player.name + " (Playing)";
+
+    div.style.fontWeight = "bold";
+
+  } else {
+
+    if (player.id === socket.id)
+      div.innerText = "⚪ YOU (" + player.name + ")";
+    else
+      div.innerText = "⚪ " + player.name;
+  }
+
+  playersListDiv.appendChild(div);
+});
+});
+
+    //renderhand
+    function renderHand() {
+      handDiv.innerHTML = "<h3></h3>";
+      handCards.forEach(card => {
+        const btn = document.createElement("button");
+        btn.innerText = card;
+        const suit = card.slice(-1);
+        if (suit === "♥" || suit === "♦") 
+        {
+        btn.classList.add("red-card");}
+        else if (card.startsWith("JK")) 
+        {
+        btn.classList.add("joker-card");}
+        else {
+        btn.classList.add("black-card");}
+
+        if (selectedCard === card && selectedFrom === "hand") {
+          btn.classList.add("selected");
+        }
+
+        btn.onclick = () => {
+          selectedCard = card;
+          selectedFrom = "hand";
+          renderHand();
+          renderSlots();
+        };
+
+        handDiv.appendChild(btn);
+      });
+    }
+
+    //renderslots
+    function renderSlots() {
+      slotsDiv.innerHTML = "";
+
+      slots.forEach((slot, slotIndex) => {
+        const slotDiv = document.createElement("div");
+        slotDiv.className = "slot";
+
+        const title = document.createElement("h4");
+        title.innerText = "Slot " + (slotIndex + 1);
+        slotDiv.appendChild(title);
+
+        const checkBtn = document.createElement("button");
+        checkBtn.innerText = "Check";
+        checkBtn.style.marginBottom = "8px";
+        checkBtn.onclick = (e) => {
+        e.stopPropagation();
+        socket.emit("checkSlot", slotIndex);
+        };
+
+slotDiv.appendChild(checkBtn);
+
+        // Click empty area to place selected card
+        slotDiv.onclick = () => {
+          if (!selectedCard) return;
+          if (selectedFrom === "hand") {
+          socket.emit("moveCard", {
+          card: selectedCard,
+          from: "hand",
+          to: slotIndex
+           });} else if (selectedFrom && selectedFrom.slotIndex !== undefined) {
+                socket.emit("moveCard", {
+                card: selectedCard,
+                from: selectedFrom.slotIndex,
+                to: slotIndex
+    });  }  selectedCard = null; selectedFrom = null;
+          renderHand();
+          renderSlots();
+        };
+
+        slot.forEach(card => {
+        const btn = document.createElement("button");
+btn.innerText = card;
+
+if (card.startsWith("JK")) {
+  btn.classList.add("joker-card");
+} else {
+  const suit = card.slice(-1);
+
+  if (suit === "♥" || suit === "♦") {
+    btn.classList.add("red-card");
+  } else {
+    btn.classList.add("black-card");
+  }
+}
+
+          if (
+            selectedCard === card &&
+            selectedFrom &&
+            selectedFrom.slotIndex === slotIndex
+          ) {
+            btn.classList.add("selected");
+          }
+
+          btn.onclick = (e) => {
+  e.stopPropagation();
+
+  socket.emit("moveCard", {
+    card: card,
+    from: slotIndex,
+    to: "hand"
+  });
+};
+
+          slotDiv.appendChild(btn);
+        });
+
+        slotsDiv.appendChild(slotDiv);
+      });
+    }
+  
+		</script>
+	</body>
+</html>
