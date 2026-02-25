@@ -248,44 +248,63 @@ io.on("connection", (socket) => {
   });
 
 // Move card between hand and slots
-  socket.on("moveCard", ({ card, from, to }) => {
+socket.on("moveCard", ({ card, from, to }) => {
+
   if (!started) return;
+
   const hand = hands[socket.id];
   const s = slots[socket.id];
-  // Remove from source
+
+  // 🔴 Check destination FIRST
+  if (typeof to === "number") {
+    if (s[to].length >= MAX_SLOT_CARDS) {
+      socket.emit("message", "Slot is full!");
+      return;
+    }
+  }
+
+  // 🔹 Now remove from source
+  let removed = false;
+
   if (from === "hand") {
     const idx = hand.indexOf(card);
-    if (idx === -1) return;
-    hand.splice(idx, 1);
-  } else if (typeof from === "number") {
+    if (idx !== -1) {
+      hand.splice(idx, 1);
+      removed = true;
+    }
+  }
+  else if (typeof from === "number") {
     const idx = s[from].indexOf(card);
-    if (idx === -1) return;
-    s[from].splice(idx, 1);
+    if (idx !== -1) {
+      s[from].splice(idx, 1);
+      removed = true;
+    }
   }
-  // Add to destination
+
+  if (!removed) return;
+
+  // 🔹 Add to destination
   if (to === "hand") {
-  hand.push(card);
-  hands[socket.id] = sortCards(hand);
-} else if (typeof to === "number") {
-
-  if (s[to].length >= MAX_SLOT_CARDS) {
-    socket.emit("message", "Slot is full!");
-    return;
+    hand.push(card);
+    hands[socket.id] = sortCards(hand);
+  }
+  else if (typeof to === "number") {
+    s[to].push(card);
+    s[to] = sortCards(s[to]);
   }
 
-  s[to].push(card);
-  s[to] = sortCards(s[to]);
-}
+  // 🔹 Reset validation status properly
   if (typeof from === "number") {
-  slotStatus[socket.id][from] = false;
-}
+    slotStatus[socket.id][from] = false;
+  }
 
-if (typeof to === "number") {
-  slotStatus[socket.id][to] = false;
-}
+  if (typeof to === "number") {
+    slotStatus[socket.id][to] = false;
+  }
+
   sendState();
 });
-  
+
 // Play selected card (from hand or slot UI)
   socket.on("playSelected", (card) => {
   if (!started) return;
